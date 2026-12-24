@@ -9,9 +9,9 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
-  record Register(@NotBlank @Size(max=80) String fullName, @Email @NotBlank String email, @Pattern(regexp="[A-Za-z0-9_]{3,20}") @NotNull String username,
+  record Register(@NotBlank @Size(max=80) String fullName, @Email @NotBlank @Size(max=254) String email, @Pattern(regexp="[A-Za-z0-9_]{3,20}") @NotNull String username,
     @Size(min=10, max=72) @NotNull String password, @NotBlank @Size(max=80) String course, @Min(1) @Max(6) int studyYear, @AssertTrue boolean adult) {}
-  record Login(@Email @NotBlank String email, @NotBlank @Size(max=72) String password) {}
+  record Login(@Email @NotBlank @Size(max=254) String email, @NotBlank @Size(max=72) String password) {}
   record Verify(@NotBlank String token, @NotBlank @Size(max=72) String password) {}
   private final AuthService auth; private final boolean secure;
   AuthController(AuthService auth, @Value("${app.secure-cookie}") boolean secure) { this.auth = auth; this.secure = secure; }

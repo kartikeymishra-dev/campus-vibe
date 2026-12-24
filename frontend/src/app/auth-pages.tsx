@@ -39,7 +39,7 @@ function AuthForm({ title, fields, schema, action, send }: { title: string; fiel
 export function Login() {
   const go = useNavigate();
   return <AuthForm title="Log in" action="Log in" schema={z.object({ email, password: z.string().min(1, "Enter your password") })}
-    fields={[["email", "College email", "email"], ["password", "Password", "password"]]} send={async (v) => { await login(v); go("/home"); }} />;
+    fields={[["email", "Email address", "email"], ["password", "Password", "password"]]} send={async (v) => { await login(v); go("/home"); }} />;
 }
 export function Register() {
   const schema = z.object({
@@ -48,8 +48,8 @@ export function Register() {
     studyYear: z.coerce.number<unknown>().int().min(1, "Enter 1 to 6").max(6, "Enter 1 to 6"), adult: z.boolean().refine(Boolean, "You must be 18 or older"),
   }).refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Passwords don’t match" });
   return <AuthForm title="Create an account" action="Create account" schema={schema}
-    fields={[["fullName", "Full name", "text"], ["email", "College email", "email"], ["username", "Username", "text"], ["password", "Password", "password"], ["confirm", "Confirm password", "password"], ["course", "Course", "text"], ["studyYear", "Year of study", "number"], ["adult", "I am 18 or older", "checkbox"]]}
-    send={async (v) => { await post("/auth/register", v); return "If that email can be registered, a verification link is on its way."; }} />;
+    fields={[["fullName", "Full name", "text"], ["email", "Email address", "email"], ["username", "Username", "text"], ["password", "Password", "password"], ["confirm", "Confirm password", "password"], ["course", "Course", "text"], ["studyYear", "Year of study", "number"], ["adult", "I am 18 or older", "checkbox"]]}
+    send={async (v) => { await post("/auth/register", v); return "Account created. Check your email for a verification link."; }} />;
 }
 export function Verify() {
   const go = useNavigate();

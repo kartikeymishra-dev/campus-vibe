@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -40,14 +41,14 @@ public class AuthService {
   }
   @Transactional
   void register(AuthController.Register r) {
-    String email = r.email().toLowerCase(Locale.ROOT);
+    String email = r.email().trim().toLowerCase(Locale.ROOT);
     limit("register:" + email);
     if (r.password().getBytes(StandardCharsets.UTF_8).length > 72) throw error(HttpStatus.BAD_REQUEST, "Password is too long");
-    long college = db.sql("SELECT id FROM colleges WHERE ? = ANY(email_domains)")
-      .param(email.substring(email.indexOf('@') + 1)).query(Long.class).optional()
-      .orElseThrow(() -> error(HttpStatus.BAD_REQUEST, "Use your college email address"));
     db.sql("DELETE FROM users WHERE lower(email)=? AND status='PENDING'").param(email).update();
-    if (db.sql("SELECT count(*) FROM users WHERE lower(email)=?").param(email).query(Long.class).single() > 0) return;
+    if (db.sql("SELECT count(*) FROM users WHERE lower(email)=?").param(email).query(Long.class).single() > 0) {
+      throw error(HttpStatus.CONFLICT, "An account with this email already exists");
+    }
+    long college = resolveCollegeId(email);
     long id = db.sql("INSERT INTO users(college_id,email,username,password_hash,age_confirmed_at) VALUES(?,?,?,?,now()) RETURNING id")
       .params(college, email, r.username(), passwords.encode(r.password())).query(Long.class).single();
     db.sql("INSERT INTO student_profiles(user_id,full_name,course,study_year) VALUES(?,?,?,?)")
@@ -58,7 +59,23 @@ public class AuthService {
     var message = new SimpleMailMessage();
     message.setFrom(from); message.setTo(email); message.setSubject("Verify your Campus Vibe account");
     message.setText("Open this link within 24 hours:\n" + origin + "/verify#" + token + "\nIf you did not sign up, ignore this email.");
-    mail.send(message);
+    try {
+      mail.send(message);
+    } catch (MailException e) {
+      // Throwing inside @Transactional rolls back the pending user and verification token.
+      throw error(HttpStatus.SERVICE_UNAVAILABLE, "Could not send verification email. Please try again.");
+    }
+  }
+  private long resolveCollegeId(String email) {
+    String domain = email.substring(email.indexOf('@') + 1);
+    var matched = db.sql("""
+        SELECT id FROM colleges
+        WHERE EXISTS (SELECT 1 FROM unnest(email_domains) AS d WHERE lower(d) = ?)
+        ORDER BY id LIMIT 1
+        """).param(domain).query(Long.class).optional();
+    if (matched.isPresent()) return matched.get();
+    db.sql("INSERT INTO colleges(name, email_domains) VALUES ('CampusVibe', '{}') ON CONFLICT (name) DO NOTHING").update();
+    return db.sql("SELECT id FROM colleges WHERE name = 'CampusVibe'").query(Long.class).single();
   }
   // The password is required so that nobody can activate an account someone else made with their email.
   @Transactional
@@ -73,7 +90,7 @@ public class AuthService {
   }
   @Transactional
   Session login(String email, String password) {
-    String key = email.toLowerCase(Locale.ROOT);
+    String key = email.trim().toLowerCase(Locale.ROOT);
     limit("login:" + key);
     var a = db.sql("SELECT u.id,u.password_hash,u.status,r.name AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE lower(u.email)=?")
       .param(key).query(Account.class).optional();
